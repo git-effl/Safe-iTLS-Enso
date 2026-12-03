@@ -64,3 +64,6 @@ cmake -S companion-app -B build/companion-app && cmake --build build/companion-a
    ur0:tai/itls.skprx
    ```
 5. **Reboot PS Vita.**
+
+
+# Uses public NIDs and licensed under GPL 3-0 or later
