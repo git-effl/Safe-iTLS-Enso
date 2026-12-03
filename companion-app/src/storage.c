@@ -1,7 +1,3 @@
-/*
- * SPDX-License-Identifier: GPL-3.0-or-later
- */
-
 #include "storage.h"
 #include <psp2/io/dirent.h>
 #include <psp2/io/stat.h>
