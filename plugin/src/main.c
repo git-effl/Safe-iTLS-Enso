@@ -1,42 +1,146 @@
+/*
+ * Clean-room silent taiHEN kernel plugin for Safe-iTLS-Enso.
+ * Intercepts module loading and file/stat opens strictly for the exact 5 target iTLS files:
+ *  1. vs0:sys/external/libssl.suprx
+ *  2. vs0:sys/external/libhttp.suprx
+ *  3. vs0:/data/external/webcore/ScePsp2Compat.suprx
+ *  4. vs0:sys/external/np_commerce2.suprx
+ *  5. vs0:data/external/cert/CA_LIST.cer
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ */
+
 #include <psp2kern/kernel/modulemgr.h>
 #include <psp2kern/kernel/sysmem.h>
 #include <psp2kern/kernel/sysclib.h>
+#include <psp2kern/kernel/threadmgr.h>
+#include <psp2kern/kernel/iofilemgr.h>
 #include <psp2kern/io/fcntl.h>
+#include <psp2kern/io/stat.h>
 #include <taihen.h>
 #include "redirect.h"
 
 #define PLUGIN_NAME    "Safe-iTLS-Enso Kernel Plugin"
-#define PLUGIN_VERSION "1.3.0"
+#define PLUGIN_VERSION "1.4.0"
 
-/* Verified VitaSDK kernel library & function NIDs (FW 3.60 / 3.63-3.74) */
+/* Verified VitaSDK kernel/user library & function NIDs (FW 3.60 / 3.63-3.74) */
 #define NID_LIB_MODULEMGR_DRIVER      0xD4A60A52
 #define NID_LIB_MODULEMGR_KERNEL_360  0xC445FA63
 #define NID_LIB_MODULEMGR_KERNEL_363  0x92C9FFC2
 #define NID_LIB_IOFILEMGR_DRIVER      0x40FD29C7
+#define NID_LIB_IOFILEMGR_USER        0xF2FF276E
 
 #define NID_LOAD_START_MOD_FOR_PID         0x9D953C22
 #define NID_LOAD_START_SHARED_MOD_FOR_PID  0xE2ADEF8D
 #define NID_LOAD_MOD_FOR_PID_360           0xFA21D8CB
 #define NID_LOAD_MOD_FOR_PID_363           0x4E85022D
+
 #define NID_IO_OPEN                        0x75192972
 #define NID_IO_OPEN_FOR_PID                0xC3D34965
+#define NID_IO_GETSTAT                     0x75C96D25
+#define NID_USER_IO_OPEN                   0xCC67B6FD
+#define NID_USER_IO_GETSTAT                0x8E7E11F2
+
+#define NID_AUTHMGR_CMP_SW_VER             0xABAB8466
+#define NID_ACMGR_ALLOW_MS_MOUNT_DRV       0x0B6E6CD7
+#define NID_ACMGR_ALLOW_MS_MOUNT_KRN       0xF5AD56E4
+#define NID_ACMGR_IS_SYSTEM_DRV            0x8612B243
+#define NID_ACMGR_IS_SYSTEM_KRN            0x930CD037
+
+#define ACTIVE_THREAD_SLOTS 8
+
+static SceUID s_slot_mutex = -1;
+static SceUID s_active_mod_thids[ACTIVE_THREAD_SLOTS];
+static SceUID s_active_io_thids[ACTIVE_THREAD_SLOTS];
 
 static SceUID s_hook_load_start_mod = -1;
 static SceUID s_hook_load_start_shared_mod = -1;
 static SceUID s_hook_load_mod = -1;
 static SceUID s_hook_io_open = -1;
 static SceUID s_hook_io_open_for_pid = -1;
+static SceUID s_hook_io_getstat = -1;
+static SceUID s_hook_user_io_open = -1;
+static SceUID s_hook_user_io_getstat = -1;
+static SceUID s_hook_cmp_sw_ver = -1;
+static SceUID s_hook_io_ac_ms_drv = -1;
+static SceUID s_hook_io_ac_ms_krn = -1;
+static SceUID s_hook_io_ac_sys_drv = -1;
+static SceUID s_hook_io_ac_sys_krn = -1;
 
 static tai_hook_ref_t s_ref_load_start_mod;
 static tai_hook_ref_t s_ref_load_start_shared_mod;
 static tai_hook_ref_t s_ref_load_mod;
 static tai_hook_ref_t s_ref_io_open;
 static tai_hook_ref_t s_ref_io_open_for_pid;
+static tai_hook_ref_t s_ref_io_getstat;
+static tai_hook_ref_t s_ref_user_io_open;
+static tai_hook_ref_t s_ref_user_io_getstat;
+static tai_hook_ref_t s_ref_cmp_sw_ver;
+static tai_hook_ref_t s_ref_io_ac_ms_drv;
+static tai_hook_ref_t s_ref_io_ac_ms_krn;
+static tai_hook_ref_t s_ref_io_ac_sys_drv;
+static tai_hook_ref_t s_ref_io_ac_sys_krn;
 
-/**
- * @brief Hooked ksceKernelLoadStartModuleForPid
- * Intercepts module load/start requests and strictly redirects ONLY the 5 allowed target files.
- */
+static void slot_push(SceUID *slots, SceUID thid) {
+    if (thid <= 0) return;
+    if (s_slot_mutex >= 0) ksceKernelLockMutex(s_slot_mutex, 1, NULL);
+    for (int i = 0; i < ACTIVE_THREAD_SLOTS; i++) {
+        if (slots[i] <= 0) {
+            slots[i] = thid;
+            break;
+        }
+    }
+    if (s_slot_mutex >= 0) ksceKernelUnlockMutex(s_slot_mutex, 1);
+}
+
+static void slot_pop(SceUID *slots, SceUID thid) {
+    if (thid <= 0) return;
+    if (s_slot_mutex >= 0) ksceKernelLockMutex(s_slot_mutex, 1, NULL);
+    for (int i = 0; i < ACTIVE_THREAD_SLOTS; i++) {
+        if (slots[i] == thid) {
+            slots[i] = -1;
+            break;
+        }
+    }
+    if (s_slot_mutex >= 0) ksceKernelUnlockMutex(s_slot_mutex, 1);
+}
+
+static int slot_contains(const SceUID *slots, SceUID thid) {
+    if (thid <= 0) return 0;
+    int found = 0;
+    if (s_slot_mutex >= 0) ksceKernelLockMutex(s_slot_mutex, 1, NULL);
+    for (int i = 0; i < ACTIVE_THREAD_SLOTS; i++) {
+        if (slots[i] == thid) {
+            found = 1;
+            break;
+        }
+    }
+    if (s_slot_mutex >= 0) ksceKernelUnlockMutex(s_slot_mutex, 1);
+    return found;
+}
+
+static int ksceSblAuthMgrCompareSwVersion_patched(int version) {
+    int res = TAI_CONTINUE(int, s_ref_cmp_sw_ver, version);
+    if (slot_contains(s_active_mod_thids, ksceKernelGetThreadId())) {
+        return 0;
+    }
+    return res;
+}
+
+#define DEFINE_IO_AC_HOOK(func_name, ref_name) \
+    static int func_name(SceUID pid) { \
+        int res = TAI_CONTINUE(int, ref_name, pid); \
+        if (slot_contains(s_active_io_thids, ksceKernelGetThreadId())) { \
+            return 1; \
+        } \
+        return res; \
+    }
+
+DEFINE_IO_AC_HOOK(io_ac_ms_drv_patched, s_ref_io_ac_ms_drv)
+DEFINE_IO_AC_HOOK(io_ac_ms_krn_patched, s_ref_io_ac_ms_krn)
+DEFINE_IO_AC_HOOK(io_ac_sys_drv_patched, s_ref_io_ac_sys_drv)
+DEFINE_IO_AC_HOOK(io_ac_sys_krn_patched, s_ref_io_ac_sys_krn)
+
 static SceUID ksceKernelLoadStartModuleForPid_patched(
     SceUID pid, const char *path, SceSize args, void *argp,
     int flags, SceKernelLMOption *option, int *status
@@ -44,18 +148,18 @@ static SceUID ksceKernelLoadStartModuleForPid_patched(
     char redirected_path[MAX_PATH_LEN];
 
     if (path && redirect_resolve_path(path, redirected_path, sizeof(redirected_path))) {
-        return TAI_CONTINUE(SceUID, s_ref_load_start_mod,
-                            pid, redirected_path, args, argp, flags, option, status);
+        SceUID thid = ksceKernelGetThreadId();
+        slot_push(s_active_mod_thids, thid);
+        SceUID res = TAI_CONTINUE(SceUID, s_ref_load_start_mod,
+                                  pid, redirected_path, args, argp, flags, option, status);
+        slot_pop(s_active_mod_thids, thid);
+        return res;
     }
 
     return TAI_CONTINUE(SceUID, s_ref_load_start_mod,
                         pid, path, args, argp, flags, option, status);
 }
 
-/**
- * @brief Hooked ksceKernelLoadStartSharedModuleForPid
- * Intercepts shared module load/start requests for the exact 5 allowed targets.
- */
 static SceUID ksceKernelLoadStartSharedModuleForPid_patched(
     SceUID pid, const char *path, SceSize args, void *argp,
     int flags, SceKernelLMOption *option, int *status
@@ -63,36 +167,35 @@ static SceUID ksceKernelLoadStartSharedModuleForPid_patched(
     char redirected_path[MAX_PATH_LEN];
 
     if (path && redirect_resolve_path(path, redirected_path, sizeof(redirected_path))) {
-        return TAI_CONTINUE(SceUID, s_ref_load_start_shared_mod,
-                            pid, redirected_path, args, argp, flags, option, status);
+        SceUID thid = ksceKernelGetThreadId();
+        slot_push(s_active_mod_thids, thid);
+        SceUID res = TAI_CONTINUE(SceUID, s_ref_load_start_shared_mod,
+                                  pid, redirected_path, args, argp, flags, option, status);
+        slot_pop(s_active_mod_thids, thid);
+        return res;
     }
 
     return TAI_CONTINUE(SceUID, s_ref_load_start_shared_mod,
                         pid, path, args, argp, flags, option, status);
 }
 
-/**
- * @brief Hooked ksceKernelLoadModuleForPid
- * Intercepts deferred module loads for the exact 5 allowed targets.
- */
 static SceUID ksceKernelLoadModuleForPid_patched(
     SceUID pid, const char *path, int flags, SceKernelLMOption *option
 ) {
     char redirected_path[MAX_PATH_LEN];
 
     if (path && redirect_resolve_path(path, redirected_path, sizeof(redirected_path))) {
-        return TAI_CONTINUE(SceUID, s_ref_load_mod,
-                            pid, redirected_path, flags, option);
+        SceUID thid = ksceKernelGetThreadId();
+        slot_push(s_active_mod_thids, thid);
+        SceUID res = TAI_CONTINUE(SceUID, s_ref_load_mod,
+                                  pid, redirected_path, flags, option);
+        slot_pop(s_active_mod_thids, thid);
+        return res;
     }
 
     return TAI_CONTINUE(SceUID, s_ref_load_mod, pid, path, flags, option);
 }
 
-/**
- * @brief Hooked ksceIoOpen
- * Intercepts kernel file opens and strictly redirects ONLY the 5 allowed target files
- * (including CA_LIST.cer root certificate bundle).
- */
 static SceUID ksceIoOpen_patched(const char *file, int flags, SceMode mode) {
     char redirected_file[MAX_PATH_LEN];
 
@@ -103,18 +206,83 @@ static SceUID ksceIoOpen_patched(const char *file, int flags, SceMode mode) {
     return TAI_CONTINUE(SceUID, s_ref_io_open, file, flags, mode);
 }
 
-/**
- * @brief Hooked ksceIoOpenForPid
- * Intercepts per-process file opens (4-arg signature) and strictly redirects ONLY the 5 targets.
- */
 static SceUID ksceIoOpenForPid_patched(SceUID pid, const char *file, int flags, SceMode mode) {
     char redirected_file[MAX_PATH_LEN];
 
     if (file && redirect_resolve_path(file, redirected_file, sizeof(redirected_file))) {
-        return TAI_CONTINUE(SceUID, s_ref_io_open_for_pid, pid, redirected_file, flags, mode);
+        SceUID thid = ksceKernelGetThreadId();
+        slot_push(s_active_io_thids, thid);
+        SceUID res = TAI_CONTINUE(SceUID, s_ref_io_open_for_pid, pid, redirected_file, flags, mode);
+        slot_pop(s_active_io_thids, thid);
+        return res;
     }
 
     return TAI_CONTINUE(SceUID, s_ref_io_open_for_pid, pid, file, flags, mode);
+}
+
+static int ksceIoGetstat_patched(const char *file, SceIoStat *stat) {
+    char redirected_file[MAX_PATH_LEN];
+
+    if (file && redirect_resolve_path(file, redirected_file, sizeof(redirected_file))) {
+        return TAI_CONTINUE(int, s_ref_io_getstat, redirected_file, stat);
+    }
+
+    return TAI_CONTINUE(int, s_ref_io_getstat, file, stat);
+}
+
+static SceUID _sceIoOpen_patched(const char *user_file, int flags, SceMode mode) {
+    char kfile[MAX_PATH_LEN];
+    char redirected_file[MAX_PATH_LEN];
+
+    if (user_file != NULL) {
+        int copied = ksceKernelStrncpyFromUser(kfile, user_file, sizeof(kfile));
+        if (copied >= 0 && copied < (int)sizeof(kfile)) {
+            kfile[sizeof(kfile) - 1] = '\0';
+            if (redirect_resolve_path(kfile, redirected_file, sizeof(redirected_file))) {
+                SceUID pid = ksceKernelGetProcessId();
+                SceUID thid = ksceKernelGetThreadId();
+                slot_push(s_active_io_thids, thid);
+                SceUID fd = ksceIoOpenForPid(pid, redirected_file, flags, mode);
+                slot_pop(s_active_io_thids, thid);
+                if (fd >= 0) {
+                    return fd;
+                }
+                SceUID kfd = ksceIoOpen(redirected_file, flags, mode);
+                if (kfd >= 0) {
+                    SceUID ufd = ksceKernelCreateUserUid(pid, kfd);
+                    if (ufd >= 0) {
+                        return ufd;
+                    }
+                    ksceIoClose(kfd);
+                }
+            }
+        }
+    }
+
+    return TAI_CONTINUE(SceUID, s_ref_user_io_open, user_file, flags, mode);
+}
+
+static int _sceIoGetstat_patched(const char *user_file, SceIoStat *user_stat) {
+    char kfile[MAX_PATH_LEN];
+    char redirected_file[MAX_PATH_LEN];
+
+    if (user_file != NULL && user_stat != NULL) {
+        int copied = ksceKernelStrncpyFromUser(kfile, user_file, sizeof(kfile));
+        if (copied >= 0 && copied < (int)sizeof(kfile)) {
+            kfile[sizeof(kfile) - 1] = '\0';
+            if (redirect_resolve_path(kfile, redirected_file, sizeof(redirected_file))) {
+                SceIoStat kstat;
+                memset(&kstat, 0, sizeof(kstat));
+                int res = ksceIoGetstat(redirected_file, &kstat);
+                if (res >= 0) {
+                    int cp = ksceKernelCopyToUser(user_stat, &kstat, sizeof(kstat));
+                    return (cp < 0) ? cp : res;
+                }
+            }
+        }
+    }
+
+    return TAI_CONTINUE(int, s_ref_user_io_getstat, user_file, user_stat);
 }
 
 void _start() __attribute__((weak, alias("module_start")));
@@ -123,7 +291,12 @@ int module_start(SceSize args, void *argp) {
     (void)args;
     (void)argp;
 
-    /* Initial storage card probe (uma0: -> ux0:; lazily re-probed if mounted later) */
+    for (int i = 0; i < ACTIVE_THREAD_SLOTS; i++) {
+        s_active_mod_thids[i] = -1;
+        s_active_io_thids[i] = -1;
+    }
+    s_slot_mutex = ksceKernelCreateMutex("itls_slot_mtx", 0, 0, NULL);
+
     redirect_init();
 
     /* Hook SceKernelModulemgr -> SceModulemgrForDriver exports */
@@ -165,7 +338,17 @@ int module_start(SceSize args, void *argp) {
         );
     }
 
-    /* Hook SceIofilemgr -> SceIofilemgrForDriver exports */
+    /* Optional sw-version check hook scoped exclusively to our 4 redirected modules */
+    s_hook_cmp_sw_ver = taiHookFunctionImportForKernel(
+        KERNEL_PID,
+        &s_ref_cmp_sw_ver,
+        "SceKernelModulemgr",
+        TAI_ANY_LIBRARY,
+        NID_AUTHMGR_CMP_SW_VER,
+        ksceSblAuthMgrCompareSwVersion_patched
+    );
+
+    /* Hook SceIofilemgr kernel + userland entry points for strict 5-file redirection */
     s_hook_io_open = taiHookFunctionExportForKernel(
         KERNEL_PID,
         &s_ref_io_open,
@@ -184,6 +367,47 @@ int module_start(SceSize args, void *argp) {
         ksceIoOpenForPid_patched
     );
 
+    s_hook_io_getstat = taiHookFunctionExportForKernel(
+        KERNEL_PID,
+        &s_ref_io_getstat,
+        "SceIofilemgr",
+        NID_LIB_IOFILEMGR_DRIVER,
+        NID_IO_GETSTAT,
+        ksceIoGetstat_patched
+    );
+
+    s_hook_user_io_open = taiHookFunctionExportForKernel(
+        KERNEL_PID,
+        &s_ref_user_io_open,
+        "SceIofilemgr",
+        NID_LIB_IOFILEMGR_USER,
+        NID_USER_IO_OPEN,
+        _sceIoOpen_patched
+    );
+
+    s_hook_user_io_getstat = taiHookFunctionExportForKernel(
+        KERNEL_PID,
+        &s_ref_user_io_getstat,
+        "SceIofilemgr",
+        NID_LIB_IOFILEMGR_USER,
+        NID_USER_IO_GETSTAT,
+        _sceIoGetstat_patched
+    );
+
+    /* Optional sandbox ACL hooks scoped strictly while opening a matched iTLS file */
+    s_hook_io_ac_ms_drv = taiHookFunctionImportForKernel(
+        KERNEL_PID, &s_ref_io_ac_ms_drv, "SceIofilemgr", TAI_ANY_LIBRARY,
+        NID_ACMGR_ALLOW_MS_MOUNT_DRV, io_ac_ms_drv_patched);
+    s_hook_io_ac_ms_krn = taiHookFunctionImportForKernel(
+        KERNEL_PID, &s_ref_io_ac_ms_krn, "SceIofilemgr", TAI_ANY_LIBRARY,
+        NID_ACMGR_ALLOW_MS_MOUNT_KRN, io_ac_ms_krn_patched);
+    s_hook_io_ac_sys_drv = taiHookFunctionImportForKernel(
+        KERNEL_PID, &s_ref_io_ac_sys_drv, "SceIofilemgr", TAI_ANY_LIBRARY,
+        NID_ACMGR_IS_SYSTEM_DRV, io_ac_sys_drv_patched);
+    s_hook_io_ac_sys_krn = taiHookFunctionImportForKernel(
+        KERNEL_PID, &s_ref_io_ac_sys_krn, "SceIofilemgr", TAI_ANY_LIBRARY,
+        NID_ACMGR_IS_SYSTEM_KRN, io_ac_sys_krn_patched);
+
     return SCE_KERNEL_START_SUCCESS;
 }
 
@@ -191,29 +415,24 @@ int module_stop(SceSize args, void *argp) {
     (void)args;
     (void)argp;
 
-    if (s_hook_load_start_mod >= 0) {
-        taiHookReleaseForKernel(s_hook_load_start_mod, s_ref_load_start_mod);
-        s_hook_load_start_mod = -1;
-    }
+    if (s_hook_io_ac_sys_krn >= 0) taiHookReleaseForKernel(s_hook_io_ac_sys_krn, s_ref_io_ac_sys_krn);
+    if (s_hook_io_ac_sys_drv >= 0) taiHookReleaseForKernel(s_hook_io_ac_sys_drv, s_ref_io_ac_sys_drv);
+    if (s_hook_io_ac_ms_krn >= 0)  taiHookReleaseForKernel(s_hook_io_ac_ms_krn,  s_ref_io_ac_ms_krn);
+    if (s_hook_io_ac_ms_drv >= 0)  taiHookReleaseForKernel(s_hook_io_ac_ms_drv,  s_ref_io_ac_ms_drv);
+    if (s_hook_user_io_getstat >= 0) taiHookReleaseForKernel(s_hook_user_io_getstat, s_ref_user_io_getstat);
+    if (s_hook_user_io_open >= 0)    taiHookReleaseForKernel(s_hook_user_io_open,    s_ref_user_io_open);
+    if (s_hook_io_getstat >= 0)      taiHookReleaseForKernel(s_hook_io_getstat,      s_ref_io_getstat);
+    if (s_hook_io_open_for_pid >= 0) taiHookReleaseForKernel(s_hook_io_open_for_pid, s_ref_io_open_for_pid);
+    if (s_hook_io_open >= 0)         taiHookReleaseForKernel(s_hook_io_open,         s_ref_io_open);
+    if (s_hook_cmp_sw_ver >= 0)      taiHookReleaseForKernel(s_hook_cmp_sw_ver,      s_ref_cmp_sw_ver);
+    if (s_hook_load_mod >= 0)        taiHookReleaseForKernel(s_hook_load_mod,        s_ref_load_mod);
+    if (s_hook_load_start_shared_mod >= 0) taiHookReleaseForKernel(s_hook_load_start_shared_mod, s_ref_load_start_shared_mod);
+    if (s_hook_load_start_mod >= 0)  taiHookReleaseForKernel(s_hook_load_start_mod,  s_ref_load_start_mod);
 
-    if (s_hook_load_start_shared_mod >= 0) {
-        taiHookReleaseForKernel(s_hook_load_start_shared_mod, s_ref_load_start_shared_mod);
-        s_hook_load_start_shared_mod = -1;
-    }
-
-    if (s_hook_load_mod >= 0) {
-        taiHookReleaseForKernel(s_hook_load_mod, s_ref_load_mod);
-        s_hook_load_mod = -1;
-    }
-
-    if (s_hook_io_open >= 0) {
-        taiHookReleaseForKernel(s_hook_io_open, s_ref_io_open);
-        s_hook_io_open = -1;
-    }
-
-    if (s_hook_io_open_for_pid >= 0) {
-        taiHookReleaseForKernel(s_hook_io_open_for_pid, s_ref_io_open_for_pid);
-        s_hook_io_open_for_pid = -1;
+    redirect_term();
+    if (s_slot_mutex >= 0) {
+        ksceKernelDeleteMutex(s_slot_mutex);
+        s_slot_mutex = -1;
     }
 
     return SCE_KERNEL_STOP_SUCCESS;

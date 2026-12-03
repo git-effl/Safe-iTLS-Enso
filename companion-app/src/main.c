@@ -53,12 +53,19 @@ static void on_download_progress(const DownloadProgress *progress, void *userdat
 static void on_extract_progress(const PupExtractProgress *progress, void *userdata) {
     (void)userdata;
     if (progress->status == PUP_EXTRACT_HARDWARE_DECRYPT) {
+        psvDebugScreenPrintf("\r  Preparing system package (%u/%u)...   ",
+                             (unsigned int)progress->current_target_index,
+                             (unsigned int)progress->total_targets);
+    } else if (progress->status == PUP_EXTRACT_FILESYSTEM_EXTRACT) {
+        if (progress->current_target_index == 1U) {
+            psvDebugScreenPrintf("\n");
+        }
         psvDebugScreenPrintf("  [%u/%u] %s\n",
                              (unsigned int)progress->current_target_index,
                              (unsigned int)progress->total_targets,
                              progress->current_target_name);
     } else if (progress->status == PUP_EXTRACT_ERROR) {
-        psvDebugScreenPrintf("  Error: %s\n", progress->error_message);
+        psvDebugScreenPrintf("\n  Error: %s\n", progress->error_message);
     }
 }
 

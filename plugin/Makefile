@@ -8,7 +8,9 @@ OBJS     = src/main.o src/redirect.o
 
 LIBS     = -ltaihenForKernel_stub \
            -lSceIofilemgrForDriver_stub \
-           -lSceSysclibForDriver_stub
+           -lSceSysclibForDriver_stub \
+           -lSceThreadmgrForDriver_stub \
+           -lSceSysmemForDriver_stub
 
 PREFIX   = arm-vita-eabi
 CC       = $(PREFIX)-gcc

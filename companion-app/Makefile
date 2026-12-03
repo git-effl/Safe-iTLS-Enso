@@ -10,17 +10,21 @@ SOURCES  = src/main.c \
            src/storage.c \
            src/downloader.c \
            src/hw_crypto.c \
-           src/pup_extractor.c
+           src/pup_extractor.c \
+           src/fs_extractor.c
 
 OBJS     = $(SOURCES:.c=.o)
+HELPER   = helper/itls_ushelper.skprx
 
 LIBS     = -lSceDisplay_stub \
            -lSceNet_stub \
+           -lSceNetCtl_stub \
            -lSceCtrl_stub \
            -lScePower_stub \
            -lSceRtc_stub \
            -lSceSysmodule_stub \
-           -lSceSblSsMgr_stub
+           -lSceSblSsUpdateMgr_stub \
+           -ltaihen_stub
 
 PREFIX   = arm-vita-eabi
 CC       = $(PREFIX)-gcc
@@ -29,8 +33,12 @@ LDFLAGS  = -Wl,-q -Wl,-z,max-page-size=0x10000 -Wl,-z,common-page-size=0x10000 -
 
 all: $(TARGET).vpk
 
-$(TARGET).vpk: eboot.bin param.sfo
+$(HELPER):
+	$(MAKE) -C helper
+
+$(TARGET).vpk: eboot.bin param.sfo $(HELPER)
 	vita-pack-vpk -s param.sfo -b eboot.bin \
+		-a $(HELPER)=itls_ushelper.skprx \
 		-a sce_sys/livearea/contents/template.xml=sce_sys/livearea/contents/template.xml \
 		$@
 
@@ -50,6 +58,7 @@ param.sfo:
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
+	$(MAKE) -C helper clean
 	rm -f $(TARGET).vpk $(TARGET).velf $(TARGET).elf $(OBJS) eboot.bin param.sfo
 
-.PHONY: all clean
+.PHONY: all clean $(HELPER)

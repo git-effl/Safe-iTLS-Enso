@@ -1,6 +1,8 @@
 #include "downloader.h"
 #include <psp2/sysmodule.h>
 #include <psp2/net/net.h>
+#include <psp2/net/netctl.h>
+#include <psp2/kernel/threadmgr.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/rtc.h>
 #include <stdio.h>
@@ -12,8 +14,10 @@
 #define HTTP_MAX_REDIRECTS    4
 #define HTTP_HOST_MAX         256
 #define HTTP_PATH_MAX         512
+#define WIFI_CONNECT_WAIT_MS  8000
 
 static bool s_net_initialized = false;
+static bool s_netctl_initialized = false;
 static bool s_sysmod_net_loaded = false;
 static void *s_net_memory = NULL;
 static volatile bool s_cancel_requested = false;
@@ -184,6 +188,28 @@ int downloader_init(void) {
         sceSysmoduleUnloadModule(SCE_SYSMODULE_NET);
         s_sysmod_net_loaded = false;
         return res;
+    }
+
+    if (sceNetCtlInit() >= 0) {
+        s_netctl_initialized = true;
+        int state = SCE_NETCTL_STATE_DISCONNECTED;
+        for (int waited = 0; waited < WIFI_CONNECT_WAIT_MS; waited += 100) {
+            sceNetCtlCheckCallback();
+            if (sceNetCtlInetGetState(&state) >= 0 && state == SCE_NETCTL_STATE_CONNECTED) {
+                break;
+            }
+            sceKernelDelayThread(100000);
+        }
+        if (sceNetCtlInetGetState(&state) >= 0 && state != SCE_NETCTL_STATE_CONNECTED) {
+            sceNetCtlTerm();
+            s_netctl_initialized = false;
+            sceNetTerm();
+            free(s_net_memory);
+            s_net_memory = NULL;
+            sceSysmoduleUnloadModule(SCE_SYSMODULE_NET);
+            s_sysmod_net_loaded = false;
+            return -2;
+        }
     }
 
     s_net_initialized = true;
@@ -552,6 +578,11 @@ fail:
 void downloader_term(void) {
     if (!s_net_initialized) {
         return;
+    }
+
+    if (s_netctl_initialized) {
+        sceNetCtlTerm();
+        s_netctl_initialized = false;
     }
 
     sceNetTerm();

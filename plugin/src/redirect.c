@@ -1,8 +1,17 @@
+/*
+ * Clean-room path filter & storage resolver for Safe-iTLS-Enso kernel plugin.
+ * Thread-safe and silent (zero debug printing).
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ */
+
 #include "redirect.h"
+#include <psp2kern/kernel/threadmgr.h>
 #include <psp2kern/kernel/sysclib.h>
 #include <psp2kern/io/stat.h>
 
-static volatile int s_in_probe = 0;
+static SceUID s_mutex = -1;
+static volatile SceUID s_probe_thid = -1;
 
 static RedirectStatus s_status = {
     .active_target = REDIRECT_TARGET_NONE,
@@ -69,12 +78,13 @@ static bool file_exists_kernel(const char *path) {
     return (res >= 0 && stat.st_size > 0);
 }
 
-void redirect_refresh_storage(void) {
-    if (s_in_probe) {
+static void refresh_storage_locked(void) {
+    SceUID cur_thid = ksceKernelGetThreadId();
+    if (s_probe_thid == cur_thid) {
         return;
     }
 
-    s_in_probe = 1;
+    s_probe_thid = cur_thid;
     s_status.active_target = REDIRECT_TARGET_NONE;
     s_status.base_dir[0] = '\0';
 
@@ -108,21 +118,47 @@ void redirect_refresh_storage(void) {
         snprintf(s_status.base_dir, sizeof(s_status.base_dir), "%s", MEMCARD_ITLS_DIR);
     }
 
-    s_in_probe = 0;
+    s_probe_thid = -1;
+}
+
+void redirect_refresh_storage(void) {
+    SceUID cur_thid = ksceKernelGetThreadId();
+    if (s_probe_thid == cur_thid) {
+        return;
+    }
+
+    if (s_mutex >= 0) {
+        ksceKernelLockMutex(s_mutex, 1, NULL);
+        refresh_storage_locked();
+        ksceKernelUnlockMutex(s_mutex, 1);
+    } else {
+        refresh_storage_locked();
+    }
 }
 
 int redirect_init(void) {
+    if (s_mutex < 0) {
+        s_mutex = ksceKernelCreateMutex("itls_redir_mtx", 0, 0, NULL);
+    }
     redirect_refresh_storage();
     return 0;
 }
 
+void redirect_term(void) {
+    if (s_mutex >= 0) {
+        ksceKernelDeleteMutex(s_mutex);
+        s_mutex = -1;
+    }
+    s_probe_thid = -1;
+}
+
 bool redirect_resolve_path(const char *orig_path, char *output_path, size_t max_len) {
-    if (s_in_probe || !orig_path || !output_path || max_len == 0) {
+    if (!orig_path || !output_path || max_len == 0) {
         return false;
     }
 
     /*
-     * STRICT FILTER:
+     * STRICT FILTER (lock-free fast path):
      * Check ONLY against the 5 specified target files:
      * 1. vs0:sys/external/libssl.suprx
      * 2. vs0:sys/external/libhttp.suprx
@@ -146,12 +182,22 @@ bool redirect_resolve_path(const char *orig_path, char *output_path, size_t max_
         return false;
     }
 
+    /* Re-entrancy guard ONLY for the thread currently executing ksceIoGetstat */
+    if (ksceKernelGetThreadId() == s_probe_thid) {
+        return false;
+    }
+
+    bool redirected = false;
+    if (s_mutex >= 0) {
+        ksceKernelLockMutex(s_mutex, 1, NULL);
+    }
+
     /*
      * At *KERNEL boot time, uma0:/ux0: may not be mounted when module_start runs.
      * Lazily probe both partitions on demand if not yet ready.
      */
     if (!s_status.items[matched_idx].available) {
-        redirect_refresh_storage();
+        refresh_storage_locked();
     }
 
     /* Priority 1: uma0:data/itls (SD2Vita / USB) */
@@ -160,26 +206,35 @@ bool redirect_resolve_path(const char *orig_path, char *output_path, size_t max_
                  SD2VITA_ITLS_DIR, s_status.items[matched_idx].card_filename);
         s_status.items[matched_idx].redirect_count++;
         s_status.total_redirects++;
-        return true;
-    }
-
-    /* Priority 2: ux0:data/itls (Memory Card / Internal Storage) */
-    if (s_status.items[matched_idx].ux0_available) {
+        redirected = true;
+    } else if (s_status.items[matched_idx].ux0_available) {
+        /* Priority 2: ux0:data/itls (Memory Card / Internal Storage) */
         snprintf(output_path, max_len, "%s/%s",
                  MEMCARD_ITLS_DIR, s_status.items[matched_idx].card_filename);
         s_status.items[matched_idx].redirect_count++;
         s_status.total_redirects++;
-        return true;
+        redirected = true;
+    } else {
+        /* Target file missing on both uma0: and ux0:; safe fallback to original vs0: */
+        s_status.fallback_count++;
     }
 
-    /* Target file missing on both uma0: and ux0:; safe fallback to original vs0: */
-    s_status.fallback_count++;
-    return false;
+    if (s_mutex >= 0) {
+        ksceKernelUnlockMutex(s_mutex, 1);
+    }
+
+    return redirected;
 }
 
 void redirect_get_status(RedirectStatus *status) {
     if (!status) {
         return;
     }
+    if (s_mutex >= 0) {
+        ksceKernelLockMutex(s_mutex, 1, NULL);
+    }
     memcpy(status, &s_status, sizeof(RedirectStatus));
+    if (s_mutex >= 0) {
+        ksceKernelUnlockMutex(s_mutex, 1);
+    }
 }

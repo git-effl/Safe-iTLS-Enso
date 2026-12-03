@@ -18,6 +18,20 @@ set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,max-page-size=0x100
 set(TITLE_ID "ITLS00001")
 set(APP_TITLE "Safe-iTLS Companion")
 
+# Build temporary scoped kernel helper (itls_ushelper.skprx)
+add_executable(itls_ushelper helper/src/main.c)
+set_target_properties(itls_ushelper PROPERTIES
+    C_STANDARD 99
+    COMPILE_FLAGS "-Wall -O3 -std=gnu99"
+    LINK_FLAGS "-Wl,-q -nostdlib -Wl,-z,max-page-size=0x10000 -Wl,-z,common-page-size=0x10000 -Wl,--defsym=__sce_headroom=0x10000"
+)
+target_link_libraries(itls_ushelper
+    taihenForKernel_stub
+    SceSysclibForDriver_stub
+    SceThreadmgrForDriver_stub
+)
+vita_create_self(itls_ushelper.skprx itls_ushelper CONFIG ${CMAKE_SOURCE_DIR}/helper/exports.yml UNSAFE)
+
 set(SOURCES
     src/main.c
     src/debug_screen.c
@@ -25,19 +39,23 @@ set(SOURCES
     src/downloader.c
     src/hw_crypto.c
     src/pup_extractor.c
+    src/fs_extractor.c
 )
 
 add_executable(${PROJECT_NAME} ${SOURCES})
+add_dependencies(${PROJECT_NAME} itls_ushelper.skprx)
 target_include_directories(${PROJECT_NAME} PRIVATE src)
 
 target_link_libraries(${PROJECT_NAME}
     SceDisplay_stub
     SceNet_stub
+    SceNetCtl_stub
     SceCtrl_stub
     ScePower_stub
     SceRtc_stub
     SceSysmodule_stub
-    SceSblSsMgr_stub
+    SceSblSsUpdateMgr_stub
+    taihen_stub
 )
 
 vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
@@ -45,5 +63,6 @@ vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
 vita_create_vpk(${PROJECT_NAME}.vpk ${TITLE_ID} eboot.bin
     VERSION "01.00"
     NAME ${APP_TITLE}
+    FILE ${CMAKE_CURRENT_BINARY_DIR}/itls_ushelper.skprx itls_ushelper.skprx
     FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
 )

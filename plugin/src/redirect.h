@@ -49,12 +49,18 @@ typedef struct {
 } RedirectStatus;
 
 /**
- * @brief Initialize redirect table and probe both uma0:data/itls and ux0:data/itls.
+ * @brief Initialize redirect table, mutex, and probe both uma0:data/itls and ux0:data/itls.
  */
 int redirect_init(void);
 
 /**
+ * @brief Release kernel mutex allocated by redirect_init.
+ */
+void redirect_term(void);
+
+/**
  * @brief Checks if given path targets one of the EXACT 5 allowed files.
+ * Thread-safe via kernel mutex and per-thread re-entrancy guard.
  * Checks uma0:data/itls first, automatically falls back to ux0:data/itls,
  * and falls back safely to vs0: if neither partition holds the file.
  */
@@ -66,7 +72,7 @@ bool redirect_resolve_path(const char *orig_path, char *output_path, size_t max_
 void redirect_get_status(RedirectStatus *status);
 
 /**
- * @brief Re-probe both uma0: and ux0: storage partitions (re-entrancy safe).
+ * @brief Re-probe both uma0: and ux0: storage partitions (mutex & re-entrancy safe).
  */
 void redirect_refresh_storage(void);
 

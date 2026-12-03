@@ -25,6 +25,8 @@ target_link_libraries(itls
   taihenForKernel_stub
   SceIofilemgrForDriver_stub
   SceSysclibForDriver_stub
+  SceThreadmgrForDriver_stub
+  SceSysmemForDriver_stub
 )
 
 vita_create_self(itls.skprx itls CONFIG exports.yml UNSAFE)

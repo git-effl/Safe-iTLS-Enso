@@ -7,49 +7,51 @@
 #include <stdbool.h>
 
 /*
- * Sony PS Vita Bigmac DMAC5 Hardware Crypto Co-Processor Keyslots
- * Decryption executes strictly in hardware silicon via SceSblDmac5Mgr.
- * ZERO SOFTWARE AES KEYS ARE USED, LOADED, OR HELD IN RAM.
+ * PS Vita Hardware F00D / SceSblUpdateMgr SPKG Decryption Interface
+ * Decryption executes strictly inside Sony's F00D security co-processor
+ * (update_service_sm.self via SceSblUpdateMgr / SceSblSsUpdateMgr).
+ * ZERO SOFTWARE AES KEYS ARE INCLUDED, LOADED, OR HELD IN RAM.
  */
-#define BIGMAC_KEYSLOT_PUP_ENC  0x20U  /* Console PUP Package Hardware AuthMgr Key ID */
-#define AES_BLOCK_SIZE          16U
+#define HW_SPKG_TYPE_VS0 10U /* SCE_SBL_US_SPACKAGE_TYPE_VS0 */
 
 typedef struct {
     bool hardware_engine_ready;
-    uint32_t keyslot_used;
+    bool helper_module_loaded;
     uint64_t bytes_decrypted;
-    uint32_t blocks_processed;
+    uint32_t spkgs_processed;
 } HwCryptoStats;
 
 /**
- * @brief Initializes the PS Vita on-chip Bigmac DMAC5 hardware crypto engine.
- * @return 0 on success, negative Vita error code on failure.
+ * @brief Loads the temporary kernel helper (itls_ushelper.skprx) scoped to
+ * this process PID so SceSblSsUpdateMgr can decrypt SPKGs in F00D hardware.
+ * @return 0 on success, negative Vita/taiHEN error code on failure.
  */
 int hw_crypto_init(void);
 
 /**
- * @brief Decrypts data purely using the PS Vita's on-chip DMAC5/Bigmac hardware co-processor.
+ * @brief Decrypts a complete SPKG chunk strictly in F00D hardware via SceSblSsUpdateMgr.
  *
- * Hardware Mechanism:
- * - Invokes sceSblDmac5EncDecKeyGen from <psp2/dmac5.h> (SceSblSsMgr_stub).
- * - Hardware AuthMgr key identifier 0x20 derives key material inside the SCE security enclave.
- * - NO software AES key buffers, key expansions, or S-boxes are ever present in RAM.
- *
- * @param src Pointer to ciphertext buffer.
- * @param dst Pointer to plaintext output buffer.
- * @param size Byte length of data (multiple of 16).
- * @param iv 16-byte Initialization Vector (updated in place with next CBC chaining block).
- * @return 0 on success, negative Vita error code on failure.
+ * @param pkg_type    SPKG type (e.g. HW_SPKG_TYPE_VS0 == 10).
+ * @param spkg_data   Pointer to raw SPKG container ("SCE\0" header + SpkgHeader + encrypted data).
+ * @param spkg_size   Total byte size of the SPKG container.
+ * @param out_buf     Output buffer receiving the decrypted payload bytes.
+ * @param out_max     Capacity of out_buf in bytes.
+ * @param out_written Actual decrypted payload size written to out_buf.
+ * @param out_error   Optional detailed SceSblUpdateMgr / F00D result code.
+ * @return 0 on success, < 0 on failure.
  */
-int hw_crypto_hardware_decrypt_pup(const uint8_t *src, uint8_t *dst, size_t size, uint8_t *iv);
+int hw_crypto_decrypt_spkg(uint32_t pkg_type,
+                           const uint8_t *spkg_data, size_t spkg_size,
+                           uint8_t *out_buf, size_t out_max,
+                           size_t *out_written, int *out_error);
 
 /**
- * @brief Query hardware crypto co-processor statistics.
+ * @brief Query hardware crypto statistics.
  */
 void hw_crypto_get_stats(HwCryptoStats *stats);
 
 /**
- * @brief Teardown hardware crypto subsystem.
+ * @brief Immediately unloads itls_ushelper.skprx and removes any temporary copy.
  */
 void hw_crypto_term(void);
 

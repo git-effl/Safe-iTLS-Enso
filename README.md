@@ -22,10 +22,10 @@ Both the Companion Extractor and the Kernel Plugin strictly target ONLY these 5 
 
 ## Hardware Decryption (Zero Software AES Keys)
 
-The companion installer fetches Sony's official update package:
+The companion installer fetches Sony's official firmware update package:
 `http://deu01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP`
 
-It decrypts the container using the PlayStation Vita's on-chip **Bigmac DMAC5 Hardware Cryptographic Co-processor** via `SceSblDmac5Mgr` (`sceSblDmac5EncDecKeyGen`, AuthMgr Key ID `0x20`). No plaintext software AES keys are ever stored or exposed in software memory.
+It decrypts `vs0` SPKG segments (`pkg_type == 0xA`) directly in the PS Vita's **F00D Security Processor** (`update_service_sm`) via `SceSblSsUpdateMgr` (`sceSblUsExtractSpackage`), assisted only during the extraction window by a PID-scoped temporary kernel helper (`itls_ushelper.skprx` embedded inside the VPK and immediately stopped/unloaded afterward). Once `vs0.img` is assembled, a clean-room FAT16/FAT32/exFAT reader extracts strictly the 5 target files and deletes `vs0.img` and `PSVUPDAT.PUP`. No software AES keys are ever stored or used.
 
 ---
 
@@ -35,9 +35,9 @@ Ensure `$VITASDK` is installed and `$VITASDK/bin` is in your `PATH`:
 
 ### Using Make
 ```bash
-make               # Builds both plugin/itls.skprx and companion-app/Safe-iTLS-Companion.vpk
-make -C plugin     # Builds plugin/itls.skprx only
-make -C companion-app  # Builds companion-app/Safe-iTLS-Companion.vpk only
+make                   # Builds plugin/itls.skprx, helper, and companion-app/Safe-iTLS-Companion.vpk
+make -C plugin         # Builds plugin/itls.skprx only
+make -C companion-app  # Builds helper/itls_ushelper.skprx + Safe-iTLS-Companion.vpk
 ```
 
 ### Using CMake
@@ -50,13 +50,17 @@ cmake -S companion-app -B build/companion-app && cmake --build build/companion-a
 
 ## Quick Start & Installation
 
-1. **Install and run `Safe-iTLS-Companion.vpk`:**
+1. **Prerequisites:**
+   - Enable **HENkaku Unsafe Homebrew** in Settings (needed to load `itls_ushelper.skprx` during extraction).
+   - On firmware **3.60–3.73**, ensure **`0syscall6.skprx`** is enabled under `*KERNEL` in `ur0:tai/config.txt` so F00D permits loading the FW 3.74 `.suprx` system modules.
+2. **Install and run `Safe-iTLS-Companion.vpk`:**
    Use **UP / DOWN** to choose which partition to use (`uma0:/data/itls` or `ux0:/data/itls`), then press **(X)** to download the update from Sony's servers and hardware-extract the 5 modules to that partition.
-2. **Install `itls.skprx`:**
+3. **Install `itls.skprx`:**
    Copy `itls.skprx` to `ur0:tai/itls.skprx`.
-3. **Add to `ur0:tai/config.txt`:**
+4. **Add to `ur0:tai/config.txt`:**
    ```ini
    *KERNEL
+   ur0:tai/0syscall6.skprx
    ur0:tai/itls.skprx
    ```
-4. **Reboot PS Vita.**
+5. **Reboot PS Vita.**
