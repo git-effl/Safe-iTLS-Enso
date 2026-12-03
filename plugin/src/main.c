@@ -18,6 +18,7 @@
 #include <psp2kern/io/fcntl.h>
 #include <psp2kern/io/stat.h>
 #include <taihen.h>
+SceUID ksceIoOpenForPid(SceUID pid, const char *filename, int flag, SceMode mode);
 #include "redirect.h"
 
 #define PLUGIN_NAME    "Safe-iTLS-Enso Kernel Plugin"
