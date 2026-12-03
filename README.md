@@ -66,4 +66,9 @@ cmake -S companion-app -B build/companion-app && cmake --build build/companion-a
 5. **Reboot PS Vita.**
 
 
-# Uses public NIDs and licensed under GPL 3-0 or later
+# 
+- GPL3-or-later
+- Official open-source VitaSDK headers (<psp2/*>, <psp2kern/*>) and taiHEN (<taihen.h>).
+- Public VitaDevWiki / TeamMolecule / Vita3K container specifications and a public-domain 8×8 bitmap font.
+- Zero Sony SDK headers, zero proprietary/leaked code, and zero software AES keys.
+
