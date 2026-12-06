@@ -23,6 +23,7 @@ static RedirectStatus s_status = {
             .card_filename  = "libssl.suprx",
             .uma0_available = false,
             .ux0_available  = false,
+            .ur0_available  = false,
             .available      = false,
             .redirect_count = 0
         },
@@ -32,6 +33,7 @@ static RedirectStatus s_status = {
             .card_filename  = "libhttp.suprx",
             .uma0_available = false,
             .ux0_available  = false,
+            .ur0_available  = false,
             .available      = false,
             .redirect_count = 0
         },
@@ -41,6 +43,7 @@ static RedirectStatus s_status = {
             .card_filename  = "ScePsp2Compat.suprx",
             .uma0_available = false,
             .ux0_available  = false,
+            .ur0_available  = false,
             .available      = false,
             .redirect_count = 0
         },
@@ -50,6 +53,7 @@ static RedirectStatus s_status = {
             .card_filename  = "np_commerce2.suprx",
             .uma0_available = false,
             .ux0_available  = false,
+            .ur0_available  = false,
             .available      = false,
             .redirect_count = 0
         },
@@ -59,6 +63,7 @@ static RedirectStatus s_status = {
             .card_filename  = "CA_LIST.cer",
             .uma0_available = false,
             .ux0_available  = false,
+            .ur0_available  = false,
             .available      = false,
             .redirect_count = 0
         }
@@ -90,6 +95,7 @@ static void refresh_storage_locked(void) {
 
     int uma0_count = 0;
     int ux0_count = 0;
+    int ur0_count = 0;
     char test_path[MAX_PATH_LEN];
 
     for (int i = 0; i < TARGET_FILE_COUNT; i++) {
@@ -99,23 +105,33 @@ static void refresh_storage_locked(void) {
         snprintf(test_path, sizeof(test_path), "%s/%s", MEMCARD_ITLS_DIR, s_status.items[i].card_filename);
         bool on_ux0 = file_exists_kernel(test_path);
 
+        snprintf(test_path, sizeof(test_path), "%s/%s", INTERNAL_ITLS_DIR, s_status.items[i].card_filename);
+        bool on_ur0 = file_exists_kernel(test_path);
+
         s_status.items[i].uma0_available = on_uma0;
         s_status.items[i].ux0_available  = on_ux0;
-        s_status.items[i].available      = (on_uma0 || on_ux0);
+        s_status.items[i].ur0_available  = on_ur0;
+        s_status.items[i].available      = (on_uma0 || on_ux0 || on_ur0);
 
         if (on_uma0) uma0_count++;
         if (on_ux0)  ux0_count++;
+        if (on_ur0)  ur0_count++;
     }
 
-    if (uma0_count > 0 && ux0_count > 0) {
+    int mounted_targets = (uma0_count > 0 ? 1 : 0) + (ux0_count > 0 ? 1 : 0) + (ur0_count > 0 ? 1 : 0);
+    if (mounted_targets > 1) {
         s_status.active_target = REDIRECT_TARGET_BOTH;
-        snprintf(s_status.base_dir, sizeof(s_status.base_dir), "%s + %s", SD2VITA_ITLS_DIR, MEMCARD_ITLS_DIR);
+        snprintf(s_status.base_dir, sizeof(s_status.base_dir), "%s",
+                 (uma0_count > 0) ? SD2VITA_ITLS_DIR : MEMCARD_ITLS_DIR);
     } else if (uma0_count > 0) {
         s_status.active_target = REDIRECT_TARGET_SD2VITA;
         snprintf(s_status.base_dir, sizeof(s_status.base_dir), "%s", SD2VITA_ITLS_DIR);
     } else if (ux0_count > 0) {
         s_status.active_target = REDIRECT_TARGET_MEMCARD;
         snprintf(s_status.base_dir, sizeof(s_status.base_dir), "%s", MEMCARD_ITLS_DIR);
+    } else if (ur0_count > 0) {
+        s_status.active_target = REDIRECT_TARGET_INTERNAL;
+        snprintf(s_status.base_dir, sizeof(s_status.base_dir), "%s", INTERNAL_ITLS_DIR);
     }
 
     s_probe_thid = -1;
@@ -208,14 +224,21 @@ bool redirect_resolve_path(const char *orig_path, char *output_path, size_t max_
         s_status.total_redirects++;
         redirected = true;
     } else if (s_status.items[matched_idx].ux0_available) {
-        /* Priority 2: ux0:data/itls (Memory Card / Internal Storage) */
+        /* Priority 2: ux0:data/itls (Memory Card / ux0:) */
         snprintf(output_path, max_len, "%s/%s",
                  MEMCARD_ITLS_DIR, s_status.items[matched_idx].card_filename);
         s_status.items[matched_idx].redirect_count++;
         s_status.total_redirects++;
         redirected = true;
+    } else if (s_status.items[matched_idx].ur0_available) {
+        /* Priority 3: ur0:data/itls (Internal Storage) */
+        snprintf(output_path, max_len, "%s/%s",
+                 INTERNAL_ITLS_DIR, s_status.items[matched_idx].card_filename);
+        s_status.items[matched_idx].redirect_count++;
+        s_status.total_redirects++;
+        redirected = true;
     } else {
-        /* Target file missing on both uma0: and ux0:; safe fallback to original vs0: */
+        /* Target file missing on uma0:, ux0:, and ur0:; safe fallback to original vs0: */
         s_status.fallback_count++;
     }
 

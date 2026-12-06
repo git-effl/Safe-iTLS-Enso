@@ -32,6 +32,7 @@ void storage_probe_partitions(StorageAvailability *avail) {
     }
     avail->uma0_mounted = partition_is_mounted("uma0:");
     avail->ux0_mounted  = partition_is_mounted("ux0:");
+    avail->ur0_mounted  = partition_is_mounted("ur0:");
 }
 
 int storage_make_dir_recursive(const char *dir_path) {
@@ -109,6 +110,18 @@ int storage_configure_target(StorageMedium medium, StorageTarget *target) {
         return -1;
     }
 
+    if (medium == STORAGE_UR0) {
+        target->medium = STORAGE_UR0;
+        target->is_sd2vita = false;
+        snprintf(target->root_path, sizeof(target->root_path), "ur0:");
+        snprintf(target->itls_dir, sizeof(target->itls_dir), UR0_ITLS_DIR);
+        if (partition_is_mounted("ur0:")) {
+            target->free_space_bytes = 1024ULL * 1024ULL * 512ULL;
+            return 0;
+        }
+        return -1;
+    }
+
     target->medium = STORAGE_UNKNOWN;
     snprintf(target->itls_dir, sizeof(target->itls_dir), UX0_ITLS_DIR);
     return -1;
@@ -126,6 +139,11 @@ int storage_detect_target(StorageTarget *target) {
 
     /* 2. Fallback: ux0: (Primary Sony Memory Card or Internal Storage) */
     if (storage_configure_target(STORAGE_UX0, target) == 0) {
+        return 0;
+    }
+
+    /* 3. Fallback: ur0: (Internal PS Vita Partition) */
+    if (storage_configure_target(STORAGE_UR0, target) == 0) {
         return 0;
     }
 

@@ -27,9 +27,13 @@ static char s_pup_path[PATH_MAX_LEN];
 static char s_status_line[128] = "Select a partition and press (X) to install.";
 
 static const char *get_choice_label(StoragePartitionChoice choice) {
-    return (choice == PARTITION_CHOICE_UMA0)
-        ? "uma0:/data/itls"
-        : "ux0:/data/itls";
+    if (choice == PARTITION_CHOICE_UMA0) {
+        return "uma0:/data/itls";
+    }
+    if (choice == PARTITION_CHOICE_UR0) {
+        return "ur0:/data/itls";
+    }
+    return "ux0:/data/itls";
 }
 
 static void on_download_progress(const DownloadProgress *progress, void *userdata) {
@@ -78,9 +82,12 @@ static void draw_partition_menu(void) {
     psvDebugScreenPrintf("  %s uma0:/data/itls  (SD2Vita / USB)   [%s]\n",
                          (s_choice == PARTITION_CHOICE_UMA0) ? ">" : " ",
                          s_avail.uma0_mounted ? "READY" : "NOT FOUND");
-    psvDebugScreenPrintf("  %s ux0:/data/itls   (Memory Card)     [%s]\n\n",
+    psvDebugScreenPrintf("  %s ux0:/data/itls   (Memory Card)     [%s]\n",
                          (s_choice == PARTITION_CHOICE_UX0) ? ">" : " ",
                          s_avail.ux0_mounted ? "READY" : "NOT FOUND");
+    psvDebugScreenPrintf("  %s ur0:/data/itls   (Internal Memory) [%s]\n\n",
+                         (s_choice == PARTITION_CHOICE_UR0) ? ">" : " ",
+                         s_avail.ur0_mounted ? "READY" : "NOT FOUND");
 
     psvDebugScreenPrintf("  [UP/DOWN] Choose Partition\n");
     psvDebugScreenPrintf("  [X]       Install\n");
@@ -92,12 +99,20 @@ static void run_installer(StoragePartitionChoice choice) {
     storage_probe_partitions(&s_avail);
 
     StorageTarget target;
-    StorageMedium medium = (choice == PARTITION_CHOICE_UMA0) ? STORAGE_UMA0 : STORAGE_UX0;
+    StorageMedium medium = STORAGE_UX0;
+    const char *dev_label = "ux0:";
+    if (choice == PARTITION_CHOICE_UMA0) {
+        medium = STORAGE_UMA0;
+        dev_label = "uma0:";
+    } else if (choice == PARTITION_CHOICE_UR0) {
+        medium = STORAGE_UR0;
+        dev_label = "ur0:";
+    }
 
     if (storage_configure_target(medium, &target) < 0) {
         snprintf(s_status_line, sizeof(s_status_line),
                  "%s is not available. Pick another partition.",
-                 (choice == PARTITION_CHOICE_UMA0) ? "uma0:" : "ux0:");
+                 dev_label);
         draw_partition_menu();
         return;
     }
@@ -145,7 +160,9 @@ int main(int argc, char *argv[]) {
     psvDebugScreenInit();
     storage_probe_partitions(&s_avail);
 
-    s_choice = s_avail.uma0_mounted ? PARTITION_CHOICE_UMA0 : PARTITION_CHOICE_UX0;
+    s_choice = s_avail.uma0_mounted
+        ? PARTITION_CHOICE_UMA0
+        : (s_avail.ux0_mounted ? PARTITION_CHOICE_UX0 : PARTITION_CHOICE_UR0);
 
     SceCtrlData pad, old_pad;
     memset(&pad, 0, sizeof(pad));
@@ -160,10 +177,12 @@ int main(int argc, char *argv[]) {
         uint32_t pressed = pad.buttons & ~old_pad.buttons;
 
         if (s_state == INSTALLER_STATE_SELECT_PARTITION) {
-            if (pressed & (SCE_CTRL_UP | SCE_CTRL_DOWN | SCE_CTRL_LTRIGGER | SCE_CTRL_RTRIGGER)) {
-                s_choice = (s_choice == PARTITION_CHOICE_UMA0)
-                    ? PARTITION_CHOICE_UX0
-                    : PARTITION_CHOICE_UMA0;
+            if (pressed & (SCE_CTRL_DOWN | SCE_CTRL_RTRIGGER)) {
+                s_choice = (StoragePartitionChoice)(((int)s_choice + 1) % 3);
+                snprintf(s_status_line, sizeof(s_status_line), "Selected: %s", get_choice_label(s_choice));
+                draw_partition_menu();
+            } else if (pressed & (SCE_CTRL_UP | SCE_CTRL_LTRIGGER)) {
+                s_choice = (StoragePartitionChoice)(((int)s_choice + 2) % 3);
                 snprintf(s_status_line, sizeof(s_status_line), "Selected: %s", get_choice_label(s_choice));
                 draw_partition_menu();
             } else if (pressed & SCE_CTRL_CROSS) {

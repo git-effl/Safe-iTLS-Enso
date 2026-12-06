@@ -9,45 +9,49 @@
 
 #define UMA0_ITLS_DIR "uma0:/data/itls"
 #define UX0_ITLS_DIR  "ux0:/data/itls"
+#define UR0_ITLS_DIR  "ur0:/data/itls"
 
 typedef enum {
     STORAGE_UNKNOWN = 0,
-    STORAGE_UX0 = 1,       /* Sony Official Memory Card or internal storage */
-    STORAGE_UMA0 = 2       /* SD2Vita or USB mass storage adapter */
+    STORAGE_UX0 = 1,       /* Sony Official Memory Card or ux0: storage */
+    STORAGE_UMA0 = 2,      /* SD2Vita or USB mass storage adapter */
+    STORAGE_UR0 = 3        /* Internal PS Vita ur0: partition */
 } StorageMedium;
 
 typedef enum {
     PARTITION_CHOICE_UMA0 = 0, /* Install to uma0:/data/itls */
-    PARTITION_CHOICE_UX0  = 1  /* Install to ux0:/data/itls */
+    PARTITION_CHOICE_UX0  = 1, /* Install to ux0:/data/itls */
+    PARTITION_CHOICE_UR0  = 2  /* Install to ur0:/data/itls */
 } StoragePartitionChoice;
 
 typedef struct {
     bool uma0_mounted;
     bool ux0_mounted;
+    bool ur0_mounted;
 } StorageAvailability;
 
 typedef struct {
     StorageMedium medium;
-    char root_path[16];           /* "ux0:" or "uma0:" */
-    char itls_dir[PATH_MAX_LEN];  /* "ux0:/data/itls" or "uma0:/data/itls" */
+    char root_path[16];           /* "ux0:", "uma0:", or "ur0:" */
+    char itls_dir[PATH_MAX_LEN];  /* "ux0:/data/itls", "uma0:/data/itls", or "ur0:/data/itls" */
     uint64_t free_space_bytes;
     uint64_t total_space_bytes;
     bool is_sd2vita;
 } StorageTarget;
 
 /**
- * @brief Probes whether uma0: and ux0: partitions are currently mounted.
+ * @brief Probes whether uma0:, ux0:, and ur0: partitions are currently mounted.
  */
 void storage_probe_partitions(StorageAvailability *avail);
 
 /**
- * @brief Configures a StorageTarget struct for the chosen partition (STORAGE_UMA0 or STORAGE_UX0).
+ * @brief Configures a StorageTarget struct for the chosen partition (STORAGE_UMA0, STORAGE_UX0, or STORAGE_UR0).
  * @return 0 if the requested partition is mounted, -1 otherwise.
  */
 int storage_configure_target(StorageMedium medium, StorageTarget *target);
 
 /**
- * @brief Auto-probes connected storage media (uma0: -> ux0:) and selects default target.
+ * @brief Auto-probes connected storage media (uma0: -> ux0: -> ur0:) and selects default target.
  */
 int storage_detect_target(StorageTarget *target);
 

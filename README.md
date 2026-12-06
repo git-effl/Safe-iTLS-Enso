@@ -1,6 +1,6 @@
 # Safe-iTLS-Enso
 
-A brick-safe PlayStation Vita homebrew suite that redirects outdated system TLS 1.0/1.1 calls to modern TLS 1.2/1.3 modules located on the storage card (`uma0:` / `ux0:`), making **zero modifications** to the console's read-only `vs0:` OS partition.
+A brick-safe PlayStation Vita homebrew suite that redirects outdated system TLS 1.0/1.1 calls to modern TLS 1.2/1.3 modules located on `uma0:`, `ux0:`, or `ur0:`, making **zero modifications** to the console's read-only `vs0:` OS partition.
 
 ---
 
@@ -8,8 +8,8 @@ A brick-safe PlayStation Vita homebrew suite that redirects outdated system TLS 
 
 Both the Companion Extractor and the Kernel Plugin strictly target ONLY these 5 files:
 
-| # | System Path on `vs0:` | Storage Card Target (`uma0:` / `ux0:`) | Purpose |
-|---|-----------------------|----------------------------------------|---------|
+| # | System Path on `vs0:` | Partition Target (`uma0:` / `ux0:` / `ur0:`) | Purpose |
+|---|-----------------------|-----------------------------------------------|---------|
 | 1 | `vs0:sys/external/libssl.suprx` | `data/itls/libssl.suprx` | Modern TLS 1.2 stack |
 | 2 | `vs0:sys/external/libhttp.suprx` | `data/itls/libhttp.suprx` | HTTP client with SNI support |
 | 3 | `vs0:/data/external/webcore/ScePsp2Compat.suprx` | `data/itls/ScePsp2Compat.suprx` | WebCore browser engine compatibility |
@@ -54,7 +54,7 @@ cmake -S companion-app -B build/companion-app && cmake --build build/companion-a
    - Enable **HENkaku Unsafe Homebrew** in Settings (needed to load `itls_ushelper.skprx` during extraction).
    - On firmware **3.60–3.73**, ensure **`0syscall6.skprx`** is enabled under `*KERNEL` in `ur0:tai/config.txt` so F00D permits loading the FW 3.74 `.suprx` system modules.
 2. **Install and run `Safe-iTLS-Companion.vpk`:**
-   Use **UP / DOWN** to choose which partition to use (`uma0:/data/itls` or `ux0:/data/itls`), then press **(X)** to download the update from Sony's servers and hardware-extract the 5 modules to that partition.
+   Use **UP / DOWN** to choose which partition to use (`uma0:/data/itls`, `ux0:/data/itls`, or `ur0:/data/itls`), then press **(X)** to download the update from Sony's servers and hardware-extract the 5 modules to that partition.
 3. **Install `itls.skprx`:**
    Copy `itls.skprx` to `ur0:tai/itls.skprx`.
 4. **Add to `ur0:tai/config.txt`:**
