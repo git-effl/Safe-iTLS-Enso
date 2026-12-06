@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define SCE_ERROR_ERRNO_EEXIST 0x80010011
+
 bool storage_path_exists(const char *path) {
     if (!path || path[0] == '\0') {
         return false;
@@ -40,6 +42,13 @@ int storage_make_dir_recursive(const char *dir_path) {
     char temp[PATH_MAX_LEN];
     snprintf(temp, sizeof(temp), "%s", dir_path);
 
+    /* Trim trailing slashes so we don't make redundant calls */
+    size_t len = strlen(temp);
+    while (len > 0 && temp[len - 1] == '/') {
+        temp[len - 1] = '\0';
+        len--;
+    }
+
     char *p = temp;
     /* Skip device prefix like "ux0:" or "uma0:" */
     char *colon = strchr(p, ':');
@@ -53,12 +62,21 @@ int storage_make_dir_recursive(const char *dir_path) {
     while (*p) {
         if (*p == '/') {
             *p = '\0';
-            sceIoMkdir(temp, 0777);
+            int res = sceIoMkdir(temp, 0777);
+            if (res < 0 && res != (int)SCE_ERROR_ERRNO_EEXIST) {
+                return res;
+            }
             *p = '/';
         }
         p++;
     }
-    return sceIoMkdir(temp, 0777);
+
+    int res = sceIoMkdir(temp, 0777);
+    if (res < 0 && res != (int)SCE_ERROR_ERRNO_EEXIST) {
+        return res;
+    }
+
+    return 0;
 }
 
 int storage_configure_target(StorageMedium medium, StorageTarget *target) {

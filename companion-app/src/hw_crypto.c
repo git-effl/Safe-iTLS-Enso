@@ -3,7 +3,7 @@
  * and the temporary scoped kernel helper (itls_ushelper.skprx).
  * ZERO software AES keys are used.
  *
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "hw_crypto.h"

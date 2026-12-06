@@ -7,7 +7,7 @@
  *  4. vs0:sys/external/np_commerce2.suprx
  *  5. vs0:data/external/cert/CA_LIST.cer
  *
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include <psp2kern/kernel/modulemgr.h>

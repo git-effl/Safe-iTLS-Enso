@@ -2,7 +2,7 @@
  * Clean-room path filter & storage resolver for Safe-iTLS-Enso kernel plugin.
  * Thread-safe and silent (zero debug printing).
  *
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "redirect.h"

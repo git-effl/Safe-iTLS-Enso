@@ -10,7 +10,7 @@
  *  5. Immediately unload temporary kernel helper, extract ONLY the 5 target files
  *     from vs0.img via fs_extractor, and delete temporary vs0.img and PSVUPDAT.PUP.
  *
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "pup_extractor.h"

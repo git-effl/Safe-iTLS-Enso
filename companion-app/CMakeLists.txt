@@ -54,7 +54,7 @@ target_link_libraries(${PROJECT_NAME}
     ScePower_stub
     SceRtc_stub
     SceSysmodule_stub
-    SceSblSsUpdateMgr_stub
+    SceSblUpdateMgr_stub
     taihen_stub
 )
 

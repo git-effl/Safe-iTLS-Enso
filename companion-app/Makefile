@@ -23,7 +23,7 @@ LIBS     = -lSceDisplay_stub \
            -lScePower_stub \
            -lSceRtc_stub \
            -lSceSysmodule_stub \
-           -lSceSblSsUpdateMgr_stub \
+           -lSceSblUpdateMgr_stub \
            -ltaihen_stub
 
 PREFIX   = arm-vita-eabi
