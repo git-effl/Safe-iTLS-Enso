@@ -10,7 +10,7 @@
  *  - Grants SceSblUpdateMgr caller access-control and external-storage checks
  *    exclusively for the companion process PID while loaded.
  *
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-2.0-only
  */
 
 #include <psp2kern/kernel/modulemgr.h>

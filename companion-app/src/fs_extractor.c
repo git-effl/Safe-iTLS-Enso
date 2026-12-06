@@ -9,7 +9,7 @@
  *
  * Compiles natively for PS Vita (sceIo*) and host tests (-DFSEXT_HOST_TEST).
  *
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-2.0-only
  */
 
 #include "fs_extractor.h"

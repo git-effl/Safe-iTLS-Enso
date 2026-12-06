@@ -7,18 +7,16 @@
  *  4. vs0:sys/external/np_commerce2.suprx
  *  5. vs0:data/external/cert/CA_LIST.cer
  *
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-2.0-only
  */
 
 #include <psp2kern/kernel/modulemgr.h>
 #include <psp2kern/kernel/sysmem.h>
 #include <psp2kern/kernel/sysclib.h>
 #include <psp2kern/kernel/threadmgr.h>
-#include <psp2kern/kernel/iofilemgr.h>
 #include <psp2kern/io/fcntl.h>
 #include <psp2kern/io/stat.h>
 #include <taihen.h>
-SceUID ksceIoOpenForPid(SceUID pid, const char *filename, int flag, SceMode mode);
 #include "redirect.h"
 
 #define PLUGIN_NAME    "Safe-iTLS-Enso Kernel Plugin"
@@ -241,12 +239,15 @@ static SceUID _sceIoOpen_patched(const char *user_file, int flags, SceMode mode)
             kfile[sizeof(kfile) - 1] = '\0';
             if (redirect_resolve_path(kfile, redirected_file, sizeof(redirected_file))) {
                 SceUID pid = ksceKernelGetProcessId();
-                SceUID thid = ksceKernelGetThreadId();
-                slot_push(s_active_io_thids, thid);
-                SceUID fd = ksceIoOpenForPid(pid, redirected_file, flags, mode);
-                slot_pop(s_active_io_thids, thid);
-                if (fd >= 0) {
-                    return fd;
+                if (s_hook_io_open_for_pid >= 0) {
+                    SceUID thid = ksceKernelGetThreadId();
+                    slot_push(s_active_io_thids, thid);
+                    SceUID fd = TAI_CONTINUE(SceUID, s_ref_io_open_for_pid,
+                                             pid, redirected_file, flags, mode);
+                    slot_pop(s_active_io_thids, thid);
+                    if (fd >= 0) {
+                        return fd;
+                    }
                 }
                 SceUID kfd = ksceIoOpen(redirected_file, flags, mode);
                 if (kfd >= 0) {

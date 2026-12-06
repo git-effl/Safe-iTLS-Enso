@@ -64,11 +64,3 @@ cmake -S companion-app -B build/companion-app && cmake --build build/companion-a
    ur0:tai/itls.skprx
    ```
 5. **Reboot PS Vita.**
-
-
-# 
-- GPL3-or-later
-- Official open-source VitaSDK headers (<psp2/*>, <psp2kern/*>) and taiHEN (<taihen.h>).
-- Public VitaDevWiki / TeamMolecule / Vita3K container specifications and a public-domain 8×8 bitmap font.
-- Zero Sony SDK headers, zero proprietary/leaked code, and zero software AES keys.
-
