@@ -7,7 +7,7 @@
  *  3. Decrypt each vs0 SPKG chunk strictly in F00D hardware via hw_crypto_decrypt_spkg
  *     (SceSblSsUpdateMgr + temporary scoped itls_ushelper.skprx; zero software keys).
  *  4. Inflate if zlib-compressed and assemble <output_dir>/vs0.img at SpkgHeader.offset.
- *  5. Immediately unload temporary kernel helper, extract ONLY the 8 target files
+ *  5. Immediately unload temporary kernel helper, extract ONLY the 13 target files
  *     from vs0.img via fs_extractor, and delete temporary vs0.img and PSVUPDAT.PUP.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -539,7 +539,7 @@ int pup_extract_target_modules(const char *pup_path, const char *output_dir,
         return result;
     }
 
-    /* Extract strictly ONLY the 8 target iTLS files from vs0.img */
+    /* Extract strictly ONLY the 13 target iTLS files from vs0.img */
     FsProgressBridge bridge;
     bridge.cb = callback;
     bridge.userdata = userdata;
@@ -561,7 +561,7 @@ int pup_extract_target_modules(const char *pup_path, const char *output_dir,
         return fs_res;
     }
 
-    /* Delete downloaded PUP only once all 8 files are verified extracted */
+    /* Delete downloaded PUP only once all 13 files are verified extracted */
     sceIoRemove(pup_path);
 
     progress.status = PUP_EXTRACT_COMPLETED;
