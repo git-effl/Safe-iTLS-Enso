@@ -49,7 +49,7 @@
 #define NID_ACMGR_IS_SYSTEM_DRV            0x8612B243
 #define NID_ACMGR_IS_SYSTEM_KRN            0x930CD037
 
-#define ACTIVE_THREAD_SLOTS 8
+#define ACTIVE_THREAD_SLOTS 16
 
 static SceUID s_slot_mutex = -1;
 static SceUID s_active_mod_thids[ACTIVE_THREAD_SLOTS];
@@ -156,8 +156,10 @@ static SceUID ksceKernelLoadStartModuleForPid_patched(
     if (path && redirect_resolve_path(path, redirected_path, sizeof(redirected_path))) {
         SceUID thid = ksceKernelGetThreadId();
         slot_push(s_active_mod_thids, thid);
+        slot_push(s_active_io_thids, thid);
         SceUID res = TAI_CONTINUE(SceUID, s_ref_load_start_mod,
                                   pid, redirected_path, args, argp, flags, option, status);
+        slot_pop(s_active_io_thids, thid);
         slot_pop(s_active_mod_thids, thid);
         return res;
     }
@@ -175,8 +177,10 @@ static SceUID ksceKernelLoadStartSharedModuleForPid_patched(
     if (path && redirect_resolve_path(path, redirected_path, sizeof(redirected_path))) {
         SceUID thid = ksceKernelGetThreadId();
         slot_push(s_active_mod_thids, thid);
+        slot_push(s_active_io_thids, thid);
         SceUID res = TAI_CONTINUE(SceUID, s_ref_load_start_shared_mod,
                                   pid, redirected_path, args, argp, flags, option, status);
+        slot_pop(s_active_io_thids, thid);
         slot_pop(s_active_mod_thids, thid);
         return res;
     }
@@ -193,8 +197,10 @@ static SceUID ksceKernelLoadModuleForPid_patched(
     if (path && redirect_resolve_path(path, redirected_path, sizeof(redirected_path))) {
         SceUID thid = ksceKernelGetThreadId();
         slot_push(s_active_mod_thids, thid);
+        slot_push(s_active_io_thids, thid);
         SceUID res = TAI_CONTINUE(SceUID, s_ref_load_mod,
                                   pid, redirected_path, flags, option);
+        slot_pop(s_active_io_thids, thid);
         slot_pop(s_active_mod_thids, thid);
         return res;
     }
@@ -215,7 +221,9 @@ static SceUID _sceKernelLoadModule_patched(
             if (redirect_resolve_path(kpath, redirected_path, sizeof(redirected_path))) {
                 SceUID thid = ksceKernelGetThreadId();
                 slot_push(s_active_mod_thids, thid);
+                slot_push(s_active_io_thids, thid);
                 SceUID res = TAI_CONTINUE(SceUID, s_ref_user_load_mod, user_path, flags, option);
+                slot_pop(s_active_io_thids, thid);
                 slot_pop(s_active_mod_thids, thid);
                 return res;
             }
@@ -238,8 +246,10 @@ static SceUID _sceKernelLoadStartModule_patched(
             if (redirect_resolve_path(kpath, redirected_path, sizeof(redirected_path))) {
                 SceUID thid = ksceKernelGetThreadId();
                 slot_push(s_active_mod_thids, thid);
+                slot_push(s_active_io_thids, thid);
                 SceUID res = TAI_CONTINUE(SceUID, s_ref_user_load_start_mod,
                                           user_path, args, argp, flags);
+                slot_pop(s_active_io_thids, thid);
                 slot_pop(s_active_mod_thids, thid);
                 return res;
             }
