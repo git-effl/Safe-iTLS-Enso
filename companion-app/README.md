@@ -1,30 +1,33 @@
 # Safe-iTLS-Enso Companion App (`Safe-iTLS-Companion.vpk`)
 
-A dedicated PlayStation Vita homebrew installer that downloads the official firmware update package from Sony's servers and extracts the required modern TLS and WebCore modules strictly using the PS Vita's on-chip **Bigmac Hardware Cryptographic DMA Engine** (Keyslot `0x20`), completely avoiding software AES keys.
+A dedicated PlayStation Vita homebrew installer that downloads the official firmware update package from Sony's servers and extracts the required modern TLS, WebCore, and PSN modules strictly using the PS Vita's on-chip **F00D Security Processor** (`update_service_sm`) via `SceSblSsUpdateMgr`, completely avoiding software AES keys.
 
 ---
 
-## Targeted Files (Strict 5-File Filter)
+## Targeted Files (Strict 8-File Filter)
 
-The companion installer selectively extracts ONLY the following 5 critical files into the redirection folder (`uma0:/data/itls` or `ux0:/data/itls`):
+The companion installer selectively extracts ONLY the following 8 critical files into the selected redirection folder (`uma0:/data/itls`, `ux0:/data/itls`, or `ur0:/data/itls`):
 
 | # | Original System Path | Extracted Filename on Card | Functionality |
 |---|----------------------|----------------------------|---------------|
 | 1 | `vs0:sys/external/libssl.suprx` | `libssl.suprx` | Modern TLS 1.2 protocol engine |
 | 2 | `vs0:sys/external/libhttp.suprx` | `libhttp.suprx` | HTTP client with SNI and modern cipher suites |
-| 3 | `vs0:/data/external/webcore/ScePsp2Compat.suprx` | `ScePsp2Compat.suprx` | WebCore browser engine compatibility layer |
-| 4 | `vs0:sys/external/np_commerce2.suprx` | `np_commerce2.suprx` | PlayStation Store and commerce TLS layer |
-| 5 | `vs0:data/external/cert/CA_LIST.cer` | `CA_LIST.cer` | Updated official root certificate authority store |
+| 3 | `vs0:data/external/cert/CA_LIST.cer` | `CA_LIST.cer` | Updated official root certificate authority store |
+| 4 | `vs0:data/external/webcore/ScePsp2Compat.suprx` | `ScePsp2Compat.suprx` | WebCore browser engine compatibility layer |
+| 5 | `vs0:sys/external/np_auth.suprx` | `np_auth.suprx` | PSN authentication and ticket validation |
+| 6 | `vs0:sys/external/np_commerce2.suprx` | `np_commerce2.suprx` | PlayStation Store and commerce TLS layer |
+| 7 | `vs0:sys/external/np_webapi.suprx` | `np_webapi.suprx` | PSN WebAPI networking layer |
+| 8 | `vs0:sys/external/np_common.suprx` | `np_common.suprx` | Shared PSN utilities and core routines |
 
-**ALL OTHER FILES from the update package are skipped.** Once extraction finishes, the 133.8 MB temporary `PSVUPDAT.PUP` is immediately deleted to save storage card space.
+**ALL OTHER FILES from the update package are skipped.** Once extraction finishes, temporary `vs0.img` and the downloaded `PSVUPDAT.PUP` are immediately deleted to save storage space.
 
 ---
 
 ## Hardware-Assisted Decryption (Zero Software AES Keys)
 
-- **Sony Bigmac DMA Engine:** Uses hardware keyslot `0x20` directly via `SceSblAuthMgr`.
-- **Zero Key Exposure:** Plaintext keys are never held in userland or kernel RAM. Decryption occurs inside the security processor silicon.
-- **Speed:** Wire-speed hardware DMA transfer (~142 MB/s).
+- **F00D `update_service_sm`:** Hardware SPKG decryption via `SceSblSsUpdateMgr` (`sceSblUsExtractSpackage`).
+- **Zero Key Exposure:** Plaintext keys are never stored or held in userland or kernel RAM. Decryption occurs inside the security processor silicon.
+- **PID-Scoped Temporary Helper:** `itls_ushelper.skprx` runs strictly while extracting and is immediately stopped and unloaded afterward.
 
 ---
 

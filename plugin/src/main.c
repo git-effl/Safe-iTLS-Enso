@@ -1,11 +1,14 @@
 /*
  * Clean-room silent taiHEN kernel plugin for Safe-iTLS-Enso.
- * Intercepts module loading and file/stat opens strictly for the exact 5 target iTLS files:
+ * Intercepts module loading and file/stat opens strictly for the exact 8 target iTLS files:
  *  1. vs0:sys/external/libssl.suprx
  *  2. vs0:sys/external/libhttp.suprx
- *  3. vs0:/data/external/webcore/ScePsp2Compat.suprx
- *  4. vs0:sys/external/np_commerce2.suprx
- *  5. vs0:data/external/cert/CA_LIST.cer
+ *  3. vs0:data/external/cert/CA_LIST.cer
+ *  4. vs0:data/external/webcore/ScePsp2Compat.suprx
+ *  5. vs0:sys/external/np_auth.suprx
+ *  6. vs0:sys/external/np_commerce2.suprx
+ *  7. vs0:sys/external/np_webapi.suprx
+ *  8. vs0:sys/external/np_common.suprx
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -431,7 +434,7 @@ int module_start(SceSize args, void *argp) {
         _sceKernelLoadStartModule_patched
     );
 
-    /* Optional sw-version check hook scoped exclusively to our 4 redirected modules */
+    /* Optional sw-version check hook scoped exclusively to our 7 redirected modules */
     s_hook_cmp_sw_ver = taiHookFunctionImportForKernel(
         KERNEL_PID,
         &s_ref_cmp_sw_ver,
@@ -441,7 +444,7 @@ int module_start(SceSize args, void *argp) {
         ksceSblAuthMgrCompareSwVersion_patched
     );
 
-    /* Hook SceIofilemgr kernel + userland entry points for strict 5-file redirection */
+    /* Hook SceIofilemgr kernel + userland entry points for strict 8-file redirection */
     s_hook_io_open = taiHookFunctionExportForKernel(
         KERNEL_PID,
         &s_ref_io_open,

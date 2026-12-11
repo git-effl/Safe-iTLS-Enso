@@ -38,9 +38,29 @@ static RedirectStatus s_status = {
             .redirect_count = 0
         },
         {
+            .orig_pattern_1 = "vs0:data/external/cert/CA_LIST.cer",
+            .orig_pattern_2 = "vs0:/data/external/cert/CA_LIST.cer",
+            .card_filename  = "CA_LIST.cer",
+            .uma0_available = false,
+            .ux0_available  = false,
+            .ur0_available  = false,
+            .available      = false,
+            .redirect_count = 0
+        },
+        {
             .orig_pattern_1 = "vs0:data/external/webcore/ScePsp2Compat.suprx",
             .orig_pattern_2 = "vs0:/data/external/webcore/ScePsp2Compat.suprx",
             .card_filename  = "ScePsp2Compat.suprx",
+            .uma0_available = false,
+            .ux0_available  = false,
+            .ur0_available  = false,
+            .available      = false,
+            .redirect_count = 0
+        },
+        {
+            .orig_pattern_1 = "vs0:sys/external/np_auth.suprx",
+            .orig_pattern_2 = "vs0:/sys/external/np_auth.suprx",
+            .card_filename  = "np_auth.suprx",
             .uma0_available = false,
             .ux0_available  = false,
             .ur0_available  = false,
@@ -58,9 +78,19 @@ static RedirectStatus s_status = {
             .redirect_count = 0
         },
         {
-            .orig_pattern_1 = "vs0:data/external/cert/CA_LIST.cer",
-            .orig_pattern_2 = "vs0:/data/external/cert/CA_LIST.cer",
-            .card_filename  = "CA_LIST.cer",
+            .orig_pattern_1 = "vs0:sys/external/np_webapi.suprx",
+            .orig_pattern_2 = "vs0:/sys/external/np_webapi.suprx",
+            .card_filename  = "np_webapi.suprx",
+            .uma0_available = false,
+            .ux0_available  = false,
+            .ur0_available  = false,
+            .available      = false,
+            .redirect_count = 0
+        },
+        {
+            .orig_pattern_1 = "vs0:sys/external/np_common.suprx",
+            .orig_pattern_2 = "vs0:/sys/external/np_common.suprx",
+            .card_filename  = "np_common.suprx",
             .uma0_available = false,
             .ux0_available  = false,
             .ur0_available  = false,
@@ -175,12 +205,15 @@ bool redirect_resolve_path(const char *orig_path, char *output_path, size_t max_
 
     /*
      * STRICT FILTER (lock-free fast path):
-     * Check ONLY against the 5 specified target files:
+     * Check ONLY against the 8 specified target files:
      * 1. vs0:sys/external/libssl.suprx
      * 2. vs0:sys/external/libhttp.suprx
-     * 3. vs0:/data/external/webcore/ScePsp2Compat.suprx
-     * 4. vs0:sys/external/np_commerce2.suprx
-     * 5. vs0:data/external/cert/CA_LIST.cer
+     * 3. vs0:data/external/cert/CA_LIST.cer
+     * 4. vs0:data/external/webcore/ScePsp2Compat.suprx
+     * 5. vs0:sys/external/np_auth.suprx
+     * 6. vs0:sys/external/np_commerce2.suprx
+     * 7. vs0:sys/external/np_webapi.suprx
+     * 8. vs0:sys/external/np_common.suprx
      *
      * DO NOT REDIRECT ANY OTHER SYSTEM FILES.
      */

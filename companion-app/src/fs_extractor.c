@@ -1,6 +1,6 @@
 /*
  * Clean-room FAT16 / FAT32 / exFAT partition reader for decrypted PS Vita vs0.img.
- * Extracts strictly ONLY the 5 target iTLS files directly from disk image without
+ * Extracts strictly ONLY the 8 target iTLS files directly from disk image without
  * loading the entire 117 MB partition into RAM.
  *
  * Supports:
@@ -106,9 +106,12 @@ typedef struct {
 static const TargetSpec k_targets[FS_TARGET_FILE_COUNT] = {
     { { "sys", "external", "libssl.suprx", NULL },                3, "libssl.suprx" },
     { { "sys", "external", "libhttp.suprx", NULL },               3, "libhttp.suprx" },
+    { { "data", "external", "cert", "CA_LIST.cer" },              4, "CA_LIST.cer" },
     { { "data", "external", "webcore", "ScePsp2Compat.suprx" },   4, "ScePsp2Compat.suprx" },
+    { { "sys", "external", "np_auth.suprx", NULL },               3, "np_auth.suprx" },
     { { "sys", "external", "np_commerce2.suprx", NULL },          3, "np_commerce2.suprx" },
-    { { "data", "external", "cert", "CA_LIST.cer" },              4, "CA_LIST.cer" }
+    { { "sys", "external", "np_webapi.suprx", NULL },             3, "np_webapi.suprx" },
+    { { "sys", "external", "np_common.suprx", NULL },             3, "np_common.suprx" }
 };
 
 typedef struct {

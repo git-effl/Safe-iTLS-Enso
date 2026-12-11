@@ -4,17 +4,20 @@ A brick-safe PlayStation Vita homebrew suite that redirects outdated system TLS 
 
 ---
 
-## The 5 Redirected Targets
+## The 8 Redirected Targets
 
-Both the Companion Extractor and the Kernel Plugin strictly target ONLY these 5 files:
+Both the Companion Extractor and the Kernel Plugin strictly target ONLY these 8 files:
 
 | # | System Path on `vs0:` | Partition Target (`uma0:` / `ux0:` / `ur0:`) | Purpose |
 |---|-----------------------|-----------------------------------------------|---------|
 | 1 | `vs0:sys/external/libssl.suprx` | `data/itls/libssl.suprx` | Modern TLS 1.2 stack |
 | 2 | `vs0:sys/external/libhttp.suprx` | `data/itls/libhttp.suprx` | HTTP client with SNI support |
-| 3 | `vs0:/data/external/webcore/ScePsp2Compat.suprx` | `data/itls/ScePsp2Compat.suprx` | WebCore browser engine compatibility |
-| 4 | `vs0:sys/external/np_commerce2.suprx` | `data/itls/np_commerce2.suprx` | PlayStation Store commerce authentication |
-| 5 | `vs0:data/external/cert/CA_LIST.cer` | `data/itls/CA_LIST.cer` | Official root certificate authority bundle |
+| 3 | `vs0:data/external/cert/CA_LIST.cer` | `data/itls/CA_LIST.cer` | Official root certificate authority bundle |
+| 4 | `vs0:data/external/webcore/ScePsp2Compat.suprx` | `data/itls/ScePsp2Compat.suprx` | WebCore browser engine compatibility |
+| 5 | `vs0:sys/external/np_auth.suprx` | `data/itls/np_auth.suprx` | PSN authentication & ticket service |
+| 6 | `vs0:sys/external/np_commerce2.suprx` | `data/itls/np_commerce2.suprx` | PlayStation Store commerce authentication |
+| 7 | `vs0:sys/external/np_webapi.suprx` | `data/itls/np_webapi.suprx` | PSN WebAPI client stack |
+| 8 | `vs0:sys/external/np_common.suprx` | `data/itls/np_common.suprx` | Shared PSN networking utilities |
 
 **No other system files are touched or redirected.**
 
@@ -25,7 +28,7 @@ Both the Companion Extractor and the Kernel Plugin strictly target ONLY these 5 
 The companion installer fetches Sony's official firmware update package:
 `http://deu01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP`
 
-It decrypts `vs0` SPKG segments (`pkg_type == 0xA`) directly in the PS Vita's **F00D Security Processor** (`update_service_sm`) via `SceSblSsUpdateMgr` (`sceSblUsExtractSpackage`), assisted only during the extraction window by a PID-scoped temporary kernel helper (`itls_ushelper.skprx` embedded inside the VPK and immediately stopped/unloaded afterward). Once `vs0.img` is assembled, a clean-room FAT16/FAT32/exFAT reader extracts strictly the 5 target files and deletes `vs0.img` and `PSVUPDAT.PUP`. No software AES keys are ever stored or used.
+It decrypts `vs0` SPKG segments (`pkg_type == 0xA`) directly in the PS Vita's **F00D Security Processor** (`update_service_sm`) via `SceSblSsUpdateMgr` (`sceSblUsExtractSpackage`), assisted only during the extraction window by a PID-scoped temporary kernel helper (`itls_ushelper.skprx` embedded inside the VPK and immediately stopped/unloaded afterward). Once `vs0.img` is assembled, a clean-room FAT16/FAT32/exFAT reader extracts strictly the 8 target files and deletes `vs0.img` and `PSVUPDAT.PUP`. No software AES keys are ever stored or used.
 
 ---
 
@@ -54,7 +57,7 @@ cmake -S companion-app -B build/companion-app && cmake --build build/companion-a
    - Enable **HENkaku Unsafe Homebrew** in Settings (needed to load `itls_ushelper.skprx` during extraction).
    - On firmware **3.60–3.73**, ensure **`0syscall6.skprx`** is enabled under `*KERNEL` in `ur0:tai/config.txt` so F00D permits loading the FW 3.74 `.suprx` system modules.
 2. **Install and run `Safe-iTLS-Companion.vpk`:**
-   Use **UP / DOWN** to choose which partition to use (`uma0:/data/itls`, `ux0:/data/itls`, or `ur0:/data/itls`), then press **(X)** to download the update from Sony's servers and hardware-extract the 5 modules to that partition.
+   Use **UP / DOWN** to choose which partition to use (`uma0:/data/itls`, `ux0:/data/itls`, or `ur0:/data/itls`), then press **(X)** to download the update from Sony's servers and hardware-extract the 8 files to that partition.
 3. **Install `itls.skprx`:**
    Copy `itls.skprx` to `ur0:tai/itls.skprx`.
 4. **Add to `ur0:tai/config.txt`:**
