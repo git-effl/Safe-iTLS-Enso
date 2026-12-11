@@ -126,7 +126,9 @@ static void run_installer(StoragePartitionChoice choice) {
     snprintf(s_pup_path, sizeof(s_pup_path), "%s/PSVUPDAT.PUP", target.itls_dir);
 
     s_state = INSTALLER_STATE_DOWNLOADING;
-    if (downloader_fetch_pup(OFFICIAL_PUP_URL, s_pup_path, on_download_progress, NULL) < 0) {
+    int dl_res = downloader_fetch_pup(OFFICIAL_PUP_URL, s_pup_path, on_download_progress, NULL);
+    downloader_term();
+    if (dl_res < 0) {
         psvDebugScreenPrintf("\n  Download failed. Check your Wi-Fi connection.\n\n");
         psvDebugScreenPrintf("  [TRIANGLE] Back    [START/O] Exit\n");
         s_state = INSTALLER_STATE_ERROR;
